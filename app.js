@@ -516,6 +516,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       state.profileConnectionList="";
       state.profilePhoto="";
       state.profilePhotoEditor=false;
+      state.profilePhotoFile=null;
       state.profilePhotoBusy=false;
       state.profilePhotoError="";
       state.peerRecommendations=[];
@@ -2006,7 +2007,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
         if(state.chatPeer) await refreshChatThread();
         else await refreshChatList(false);
       }
-      if(shouldRender && !state.chatPeer) render();
+      if(shouldRender && !state.chatPeer && !state.profilePhotoEditor) render();
     }
 
     async function runPeerAction(method,values,success) {
@@ -2204,12 +2205,23 @@ INITIAL_PRODUCTS.push(...extraProducts);
       return typeof value==='string' && value.length<=170000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
     }
 
+    function chooseProfilePhoto(input) {
+      state.profilePhotoFile=input.files?.[0] || null;
+      document.getElementById('profile-photo-selection').textContent=state.profilePhotoFile ? 'Selected '+state.profilePhotoFile.name : '';
+    }
+
     async function saveProfilePhoto(event,remove=false) {
       event.preventDefault();
       if(state.profilePhotoBusy) return;
       const previous=state.profilePhoto;
       const revision=accountRevision;
-      const file=remove?null:new FormData(event.currentTarget).get('photo');
+      const file=state.profilePhotoFile;
+      if(!remove && !file) {
+        state.profilePhotoError='Choose a photo before saving.';
+        render();
+        document.querySelector('#profile-photo-input')?.focus();
+        return;
+      }
       state.profilePhotoBusy=true;
       state.profilePhotoError='';
       render();
@@ -2220,6 +2232,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
         if(!await persistState()) throw Error('Could not save your profile photo. Try again.');
         if(revision!==accountRevision) return;
         state.profilePhotoEditor=false;
+        state.profilePhotoFile=null;
         showToast(remove?'Profile photo removed.':'Profile photo updated.');
       } catch(error) {
         if(revision!==accountRevision) return;
@@ -2237,9 +2250,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
       const disabled=state.profilePhotoBusy?'disabled':'';
       return `<div class="overlay-backdrop">
         <form role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet" onsubmit="saveProfilePhoto(event)">
-          <div class="shop-heading"><h2 id="edit-profile-title">Change profile photo</h2><button type="button" class="shop-icon" aria-label="Close photo editor" ${disabled} onclick="state.profilePhotoEditor=false;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
-          <label>Choose a photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required ${disabled}></label>
-          <p>Choose a JPEG, PNG, or WebP under 8 MB.</p>
+          <div class="shop-heading"><h2 id="edit-profile-title">Change profile photo</h2><button type="button" class="shop-icon" aria-label="Close photo editor" ${disabled} onclick="state.profilePhotoEditor=false;state.profilePhotoFile=null;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+          <label>Choose a photo<input id="profile-photo-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp" ${disabled} onchange="chooseProfilePhoto(this)"></label>
+          <p>Choose a JPEG, PNG, or WebP under 8 MB.</p><p id="profile-photo-selection" aria-live="polite">${state.profilePhotoFile?escapeHtml("Selected "+state.profilePhotoFile.name):""}</p>
           ${state.profilePhotoError?`<p role="alert">${escapeHtml(state.profilePhotoError)}</p>`:''}
           <button class="account-submit" ${disabled}>${state.profilePhotoBusy?'Saving…':'Save photo'}</button>
           ${state.profilePhoto?`<button type="button" class="profile-action mt-2" ${disabled} onclick="saveProfilePhoto(event,true)">Remove photo</button>`:''}
@@ -2284,7 +2297,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
           </section>
           ${renderProfileConnections()}
           <section class="profile-links" aria-label="Profile and shopping shortcuts">
-            <button class="profile-action" onclick="state.profilePhotoError='';state.profilePhotoEditor=true;render()"><i data-lucide="camera"></i> Edit photo</button>
+            <button class="profile-action" onclick="state.profilePhotoError='';state.profilePhotoFile=null;state.profilePhotoEditor=true;render()"><i data-lucide="camera"></i> Edit photo</button>
             <button id="profile-guide" class="profile-action" onclick="showTutorial(0,this)"><i data-lucide="circle-help"></i> How to use</button>
             <button class="profile-action" onclick="state.cartOpen=true;render()"><i data-lucide="shopping-cart"></i> Cart</button>
           </section>
@@ -2438,7 +2451,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       placeTutorial();
     }
 
-    window.addEventListener('focus',()=>{if(tutorialStep<0 && ['inbox','profile'].includes(state.activeTab)) void refreshPeerCircle();});
+    window.addEventListener('focus',()=>{if(tutorialStep<0 && !state.profilePhotoEditor && ['inbox','profile'].includes(state.activeTab)) void refreshPeerCircle();});
 
     window.setInterval(()=>{if(!document.hidden && tutorialStep<0 && state.activeTab==="inbox" && state.chatPeer) void refreshChatThread();},8000);
 
