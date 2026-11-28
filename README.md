@@ -23,15 +23,19 @@ The app also includes a 14-product sample catalog, search, favorites, private no
 - supabase/schema.sql is the complete database setup.
 - supabase/catalog-update.sql upgrades an existing ReviewSync database for the expanded catalog.
 
+## Hosted edition
+
+[Open ReviewSync](https://asterisk-ui.github.io/ReviewSync/)
+
 ## Run locally
 
 1. In your Supabase project, turn on email authentication.
 2. Open the Supabase SQL Editor and run the complete supabase/schema.sql script. If the full ReviewSync schema is already installed and you only need the catalog upgrade, run supabase/catalog-update.sql instead.
-3. Copy config.example.js to config.js. Enter your Supabase project URL and public publishable key. Keep privileged keys out of browser files.
+3. To use your own Supabase project, update config.js using config.example.js as a reference. Use a public publishable key and keep privileged keys out of browser files.
 4. Serve the project folder using a static server such as `python -m http.server 8000`. Open `http://localhost:8000` in your browser.
 5. Create an account, confirm your email, and sign in. Use Shop → View circle and Inbox to try the two-account invitation and chat flow.
 
-Set the appropriate site URL and redirect settings in Supabase if you host the app. The local config.js file is excluded from version control so you can use different Supabase projects for development and deployment.
+Set the appropriate site URL and redirect settings in Supabase if you host the app. The hosted edition uses the public Supabase configuration in config.js. To connect a different Supabase project in a local copy, replace the URL and publishable key with the values from your own project.
 
 ## Demo notes
 
