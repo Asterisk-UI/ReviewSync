@@ -1377,7 +1377,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
         <div class="shop-wrap">
           ${!query && category === 'All' ? `<section class="shop-section">
             <div class="shop-heading"><h2>PeerCircle</h2><button class="flex items-center gap-1 text-xs font-semibold theme-text-secondary" id="shop-circle" onclick="openPeerCircle()">View circle <i data-lucide="chevron-right" class="w-4 h-4"></i></button></div>
-            <div class="shop-people">${peers().length ? peers().map(person=>peerRow(person.name,"Connected")).join("") : '<p class="text-sm theme-text-muted">Invite a friend to shop together.</p>'}</div>
+            <div class="shop-people">${peers().length ? peers().map(person=>peerRow(person.name,"Connected")).join("") : '<p class="text-sm theme-text-muted">Find people to follow.</p>'}</div>
           </section>
           ${recommended.length ? `<section class="shop-section"><div class="shop-heading"><h2>Your product notes</h2></div><div class="shop-rail">${recommended.map(item => card(item)).join('')}</div></section>` : ''}` : ''}
             ${!query && category==='All' ? `<section class="shop-section shop-featured"><div class="shop-heading"><h2>New in Shop</h2></div><div class="shop-rail">${entries.slice(-6).map(item=>card(item)).join('')}</div></section>` : ''}
@@ -1725,8 +1725,8 @@ INITIAL_PRODUCTS.push(...extraProducts);
       {icon:'shopping-bag',title:'Open a product',description:'Tap a product card to see its photos, price, and options.',label:'Weekender Fleece Hoodie',tab:'shop',selector:'.shop-grid .shop-card'},
       {icon:'bookmark',title:'Save an item',description:'Tap the bookmark to save the item. You can find it later under Profile → Saved.',label:'Save item',tab:'shop',product:true,selector:'[title="Save item"]'},
       {icon:'notebook-pen',title:'Write a private note',description:'Tap the note icon. Pick a star rating, type your note, and tap Save private note. Find your notes in Profile → Product notes.',label:'Add a private note',tab:'shop',product:true,selector:'[aria-label="Add a private note"]'},
-      {icon:'user-plus',title:'Invite a friend',description:'In PeerCircle, tap Invite friend and search for their full name or enter their ReviewSync email.',label:'Invite friend',tab:'peercircle',selector:'[data-guide="add-contact"]'},
-      {icon:'users',title:'Send the invitation',description:'Select a name from the results, then tap Send invitation. Your friend accepts in Inbox. Once connected, tap Chat next to their name in PeerCircle or open the conversation from Inbox.',label:'Send invitation',tab:'peercircle',contact:true,selector:'[data-guide="save-contact"]'},
+      {icon:'user-plus',title:'Find someone to follow',description:'In PeerCircle, tap Find people and search for their full name.',label:'Find people',tab:'peercircle',selector:'[data-guide="add-contact"]'},
+      {icon:'users',title:'Follow each other',description:'Select a name and tap Follow. When the other person follows you back, both of you appear in PeerCircle and can chat.',label:'Follow',tab:'peercircle',contact:true,selector:'[data-guide="save-contact"]'},
       {icon:'shopping-cart',title:'Add an item to your cart',description:'Choose a variant and quantity, then tap Add to cart. Use Buy now for an order with just this item.',label:'Add to cart',tab:'shop',product:true,selector:'[title="Add to Cart"]'},
       {icon:'credit-card',title:'Complete checkout',description:'Select your items in Cart and tap Checkout. Enter the recipient and delivery address, then tap Place order to record the request. ReviewSync does not charge you or arrange delivery.',label:'Place order',tab:'shop',product:true,checkout:true,selector:'[data-guide="place-order"]'},
       {icon:'star',title:'Compare customer reviews',description:'Open a product’s Customer reviews. Use Verified purchases only to see verified feedback. ReviewMatch compares PeerCircle ratings with other shoppers, and SmartDecision lists the strengths and weaknesses they selected.',label:'Verified purchases only',tab:'shop',product:true,selector:'.review-filter'},
@@ -1978,7 +1978,13 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
 
     function peers() { return (state.connections || []).filter(connection=>connection.status==='accepted'); }
-    function incomingInvites() { return (state.connections || []).filter(connection=>connection.status==='pending' && connection.incoming); }
+    function followPeer(id,enabled) {
+      return runPeerAction('reviewsync_follow_member',{member_id:id,follow_enabled:enabled},enabled?'Following. Mutuals appear in PeerCircle.':'Unfollowed.');
+    }
+
+    function followButton(id,enabled,label) {
+      return '<button type="button" class="profile-action mt-2" data-id="'+escapeHtml(id)+'" onclick="followPeer(this.dataset.id,'+enabled+')">'+label+'</button>';
+    }
 
     async function refreshPeerCircle(shouldRender=true) {
       if(!state.accountProfile) return;
@@ -2027,19 +2033,10 @@ INITIAL_PRODUCTS.push(...extraProducts);
       event.preventDefault();
       if(state.peerBusy || state.inviteSearchBusy) return;
       const query=String(new FormData(event.currentTarget).get('friend-query') || '').trim();
-      const message='Invitation sent. Your friend can accept in Inbox.';
+
       state.inviteQuery=query;
       if(state.inviteMember) {
-        await runPeerAction('reviewsync_invite_member',{member_id:state.inviteMember.member_id},message);
-        return;
-      }
-      if(query.includes('@')) {
-        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query)) {
-          state.peerActionError='Enter a valid email address.';
-          render();
-          return;
-        }
-        await runPeerAction('reviewsync_send_invite',{email_text:query},message);
+        await followPeer(state.inviteMember.member_id,true);
         return;
       }
       if(query.length<3 || query.length>80) {
@@ -2085,19 +2082,19 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
     function inviteButtonLabel() {
       if(state.inviteSearchBusy) return 'Searching…';
-      return state.inviteMember || (state.inviteQuery || '').includes('@') || tutorialStep>=0 ? 'Send invitation' : 'Search by name';
+      return state.inviteMember || tutorialStep>=0 ? 'Follow' : 'Search by name';
     }
 
     function renderInviteSearch() {
       const results=state.inviteResults;
-      return `<p>Your friend can accept this invitation in their ReviewSync Inbox.</p>
-        <label>Friend’s full name or email<input id="peer-invite-query" name="friend-query" type="text" maxlength="254" required autocomplete="off" ${state.inviteSearchBusy?'readonly':''} value="${escapeHtml(state.inviteQuery || '')}" oninput="changeInviteQuery(this)"></label>
+      return `<p>Search for someone by their ReviewSync display name. Your circle includes mutual follows.</p>
+        <label>Full name<input id="peer-invite-query" name="friend-query" type="text" maxlength="254" required autocomplete="off" ${state.inviteSearchBusy?'readonly':''} value="${escapeHtml(state.inviteQuery || '')}" oninput="changeInviteQuery(this)"></label>
         <div id="peer-invite-results" aria-live="polite">
           ${state.inviteMember ? `<p>Selected ${escapeHtml(state.inviteMember.display_name)}</p>` :
             results?.length ? results.map(member=>`<button class="invite-result profile-action" type="button" data-id="${escapeHtml(member.member_id)}" onclick="selectInviteMember(this.dataset.id)">
               ${escapeHtml(member.display_name)}${results.some(other=>other.member_id!==member.member_id && other.display_name.toLowerCase()===member.display_name.toLowerCase()) ? `<small>Member ${escapeHtml(member.member_id.slice(-8))}</small>` : ''}
             </button>`).join('') :
-            Array.isArray(results) ? '<p>No matching members. Try another name or use their email.</p>' : ''}
+            Array.isArray(results) ? '<p>No matching members. Try another name.</p>' : ''}
         </div>`;
     }
 
@@ -2132,9 +2129,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
       const sending=state.peerBusy?'disabled':'';
       return `<div class="overlay-backdrop">
         <form role="dialog" aria-modal="true" aria-labelledby="peer-sheet-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet" onsubmit="${share?'sendProductRecommendation':'sendPeerInvite'}(event)">
-          <div class="shop-heading"><h2 id="peer-sheet-title">${share?'Recommend to a friend':'Invite a friend'}</h2>
+          <div class="shop-heading"><h2 id="peer-sheet-title">${share?'Recommend to a friend':'Find people'}</h2>
           <button type="button" class="shop-icon" aria-label="Close" ${sending} onclick="state.addFriendModalOpen=false;state.shareProductId=null;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
-          ${share ? (peers().length ? `<label>Friend<select name="peer" aria-label="Friend" required><option value="">Choose a friend</option>${peers().map(peer=>`<option value="${escapeHtml(peer.peer_id)}" ${peer.peer_id===state.sharePeer?'selected':''}>${escapeHtml(peer.name)}</option>`).join('')}</select></label><label>Recommendation<textarea name="message" required maxlength="600" rows="3">${escapeHtml(state.shareNote)}</textarea></label>` : '<p>Invite a friend to PeerCircle before sharing a recommendation.</p>')
+          ${share ? (peers().length ? `<label>Friend<select name="peer" aria-label="Friend" required><option value="">Choose a friend</option>${peers().map(peer=>`<option value="${escapeHtml(peer.peer_id)}" ${peer.peer_id===state.sharePeer?'selected':''}>${escapeHtml(peer.name)}</option>`).join('')}</select></label><label>Recommendation<textarea name="message" required maxlength="600" rows="3">${escapeHtml(state.shareNote)}</textarea></label>` : '<p>Follow each other in PeerCircle before sharing a recommendation.</p>')
           : renderInviteSearch()}
           ${state.peerActionError?`<p role="alert">${escapeHtml(state.peerActionError)}</p>`:''}
           <button class="account-submit" id="peer-invite-submit" data-guide="save-contact" ${sending} ${share && !peers().length?'disabled':''}>${share?'Send recommendation':inviteButtonLabel()}</button>
@@ -2159,19 +2156,19 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
     function renderPeerCircleOverlay() {
       const people=peers();
-      const pending=(state.connections||[]).filter(entry=>entry.status==='pending');
+      const follows=(state.connections||[]).filter(entry=>entry.status==='following');
       return `<div class="overlay-backdrop peer-circle-overlay" onclick="if(event.target===this)closePeerCircle()"><section class="peer-circle-drawer" role="dialog" aria-modal="true" aria-labelledby="peer-circle-title" ${state.addFriendModalOpen?'inert':''}>
         <header class="peer-circle-header">
           <h2 id="peer-circle-title">PeerCircle</h2><div class="peer-circle-controls"><button id="circle-guide" class="shop-icon" aria-label="PeerCircle tutorial" onclick="showTutorial(4,this)"><i data-lucide="circle-help" class="w-5 h-5"></i></button>
-          <button class="profile-action" data-guide="add-contact" onclick="openPeerSheet()"><i data-lucide="user-plus"></i> Invite friend</button><button id="close-peer-circle" class="shop-icon" aria-label="Close PeerCircle" onclick="closePeerCircle()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+          <button class="profile-action" data-guide="add-contact" onclick="openPeerSheet()"><i data-lucide="user-plus"></i> Find people</button><button id="close-peer-circle" class="shop-icon" aria-label="Close PeerCircle" onclick="closePeerCircle()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         </header>
         <div class="shop-wrap">
           <section class="shop-section">
             <div class="shop-heading"><h2>Your circle</h2><button class="profile-action" onclick="refreshPeerCircle()">Refresh</button></div>
             ${state.peerError?`<p role="alert" class="text-sm theme-text-secondary">${escapeHtml(state.peerError)}</p>`:''}
-            ${people.length?people.map(person=>peerRow(person.name,'Connected',chatAction(person.peer_id))).join(''):'<div class="profile-empty"><i data-lucide="users"></i><h2>Your circle is empty</h2><p>Invite someone with a ReviewSync account. When they accept, you appear in each other’s circle.</p></div>'}
+            ${people.length?people.map(person=>peerRow(person.name,'Mutual',chatAction(person.peer_id)+followButton(person.peer_id,false,'Unfollow'))).join(''):'<div class="profile-empty"><i data-lucide="users"></i><h2>Your circle is empty</h2><p>When you and another member follow each other, you appear in each other’s circle.</p></div>'}
           </section>
-          ${pending.length?`<section class="shop-section"><div class="shop-heading"><h2>Pending invitations</h2></div>${pending.map(person=>peerRow(person.name,person.incoming?'Check Inbox':'Awaiting response')).join('')}</section>`:''}
+          ${follows.length?`<section class="shop-section"><div class="shop-heading"><h2>Following and followers</h2></div>${follows.map(person=>peerRow(person.name,person.incoming?'Follows you':'You follow them',followButton(person.peer_id,person.incoming,person.incoming?'Follow back':'Unfollow'))).join('')}</section>`:''}
         </div>
       </section></div>`;
     }
@@ -2184,13 +2181,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
     function renderInboxTab() {
       if(state.chatPeer) return renderChatThread();
-      const invites=incomingInvites();
       const recommendations=state.peerRecommendations||[];
       return `<main class="main-workspace"><header class="sticky top-0 z-20 theme-header border-b theme-border"><div class="shop-wrap shop-top"><h1 class="shop-brand">Inbox</h1><button class="shop-icon" aria-label="Refresh inbox" onclick="refreshPeerCircle()"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button></div></header>
-      <div class="shop-wrap">${renderInboxChats()}<section class="shop-section"><div class="shop-heading"><h2>PeerCircle invitations</h2></div>
-        ${state.peerError?`<p role="alert" class="text-sm theme-text-secondary">${escapeHtml(state.peerError)}</p>`:''}
-        ${invites.length?invites.map(invite=>peerRow(invite.name,'Invited you to PeerCircle',`<div class="peer-actions" data-id="${escapeHtml(invite.id)}"><button class="profile-action" onclick="runPeerAction('reviewsync_respond_invite',{invite_id:this.parentElement.dataset.id,accept_invite:true},'Invitation accepted.')">Accept</button><button class="profile-action" onclick="runPeerAction('reviewsync_respond_invite',{invite_id:this.parentElement.dataset.id,accept_invite:false},'Invitation declined.')">Decline</button></div>`)).join(''):'<p class="text-sm theme-text-secondary">No pending invitations.</p>'}
-      </section><section class="shop-section"><div class="shop-heading"><h2>Product recommendations</h2></div>
+      <div class="shop-wrap">${renderInboxChats()}<section class="shop-section"><div class="shop-heading"><h2>Product recommendations</h2></div>
         ${recommendations.length?recommendations.map(message=>peerRow(message.sender_name,message.note,`<button class="profile-action mt-2" data-id="${escapeHtml(message.product_id)}" onclick="openProductDetail(this.dataset.id)">View product</button>`)).join(''):'<p class="text-sm theme-text-secondary">Products shared with you appear here.</p>'}
       </section></div></main>`;
     }

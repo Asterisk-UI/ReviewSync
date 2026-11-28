@@ -7,7 +7,7 @@ ReviewSync is a shopping research prototype. It combines public reviews with fee
 | Feature | What it does |
 | --- | --- |
 | ReviewVerify | Displays verified-purchase badges when reviews match trusted purchase records. Shoppers can filter for verified reviews. |
-| PeerCircle | Lets shoppers invite friends and share recommendations or private messages through Inbox. |
+| PeerCircle | Adds mutual follows to PeerCircle and lets them share recommendations or private messages. |
 | ReviewMatch | Compares rating averages and review counts from PeerCircle and other shoppers. |
 | SmartDecision | Summarizes the strengths and weaknesses that each group of reviewers mentions. |
 
@@ -33,11 +33,11 @@ The app also includes a 14-product sample catalog, search, favorites, private no
 2. Open the Supabase SQL Editor and run the complete supabase/schema.sql script. If the full ReviewSync schema is already installed and you only need the catalog upgrade, run supabase/catalog-update.sql instead.
 3. To use your own Supabase project, update config.js using config.example.js as a reference. Use a public publishable key and keep privileged keys out of browser files.
 4. Serve the project folder using a static server such as `python -m http.server 8000`. Open `http://localhost:8000` in your browser.
-5. Create an account, confirm your email, and sign in. Use Shop → View circle and Inbox to try the two-account invitation and chat flow.
+5. Create an account, confirm your email, and sign in. Use Shop → View circle → Find people to follow another account. Follow back from the circle to make the connection mutual.
 
 Set the appropriate site URL and redirect settings in Supabase if you host the app. The hosted edition uses the public Supabase configuration in config.js. To connect a different Supabase project in a local copy, replace the URL and publishable key with the values from your own project.
 
 ## Demo notes
 
 Purchase verification requires real purchase evidence from a trusted seller source. Public account creation alone cannot grant a verified badge. Checkout records an order request inside ReviewSync without charging the user or arranging shipment.
-Existing deployments can enable PeerCircle name search by running supabase/peer-name-search.sql. Signed-in members can search confirmed display names or invite by email.
+Existing deployments with name search can switch to mutual follows by running supabase/peer-mutuals.sql. Accepted connections carry over as mutuals.
