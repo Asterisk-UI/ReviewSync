@@ -513,6 +513,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
       state.checkoutBusy = false;
       tutorialStep = -1;
       state.connections=[];
+      state.forYouItems=[];
+      state.forYouLoading=false;
+      state.forYouError="";
       state.profileConnectionList="";
       state.profilePhoto="";
       state.profilePhotoEditor=false;
@@ -1231,7 +1234,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
                   const isActive = state.activeTab === item.id;
                   return `
                     <button
-                      onclick="state.activeTab='${item.id}'; state.selectedProductId=null; render(); if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle();"
+                      onclick="state.activeTab='${item.id}'; state.selectedProductId=null; render(); if(state.activeTab==='foryou')void loadForYou();else if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle();"
                       class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-bold transition ${
                         isActive
                           ? 'bg-[#FE2C55]/10 text-[#FE2C55]'
@@ -2197,8 +2200,51 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
 
 
+    async function loadForYou() {
+      if(!state.accountProfile || state.forYouLoading || state.activeTab!=='foryou') return;
+      const revision=accountRevision;
+      state.forYouLoading=true;
+      state.forYouError='';
+      render();
+      try {
+        const {data,error}=await authClient.rpc('reviewsync_mutual_recommendations');
+        if(revision!==accountRevision) return;
+        if(error) throw error;
+        state.forYouItems=data || [];
+      } catch(error) {
+        if(revision===accountRevision) state.forYouError=connectionHelp(error,'Recommendations could not load. Try again.');
+      } finally {
+        if(revision===accountRevision) {
+          state.forYouLoading=false;
+          if(state.activeTab==='foryou' && !state.selectedProductId) render();
+        }
+      }
+    }
+
     function renderForYouTab() {
-      return '<main class="main-workspace"><div class="content-container py-5"><h1 class="text-xl font-bold">For You</h1><p class="mt-3 text-sm theme-text-secondary">Browse products and save your picks in Shop.</p><button class="mt-3 text-sm font-bold" onclick="state.activeTab=\'shop\';render()">Open Shop →</button></div></main>';
+      const entries=(state.forYouItems||[]).map(review=>({review,product:state.products.find(item=>item.id===review.product_id)})).filter(entry=>entry.product);
+      return `<main class="main-workspace">
+        <header class="sticky top-0 z-20 theme-header border-b theme-border"><div class="shop-wrap shop-top">
+          <h1 class="shop-brand">For You</h1><button class="shop-icon" aria-label="Refresh recommendations" onclick="loadForYou()"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button>
+        </div></header>
+        <div class="shop-wrap"><section class="shop-section">
+          <div class="shop-heading"><h2>Recommended by your mutuals</h2></div>
+          ${state.forYouLoading?'<p role="status" class="text-sm theme-text-secondary">Finding recommendations…</p>':
+            state.forYouError?`<p role="alert" class="text-sm theme-text-secondary">${escapeHtml(state.forYouError)}</p>`:
+            entries.length?`<div class="shop-grid for-you-grid">${entries.map(({review,product})=>`
+              <button class="shop-card" data-id="${escapeHtml(product.id)}" onclick="openProductDetail(this.dataset.id)">
+                <span class="shop-img">${productPhoto(product)}</span>
+                <span class="shop-meta">
+                  <span class="shop-title">${escapeHtml(product.shortTitle)}</span>
+                  <span class="shop-price">${formatPeso(product.price)}</span>
+                  <span class="shop-rating shop-peer">★ ${Number(review.average_rating).toFixed(1)} · ${Number(review.review_count)} mutual ${Number(review.review_count)===1?'review':'reviews'}</span>
+                  <span class="for-you-quote">“${escapeHtml(review.review_excerpt)}”</span>
+                  <span class="shop-byline">${escapeHtml(review.reviewer_name)} · PeerCircle</span>
+                </span>
+              </button>`).join('')}</div>`:
+            '<div class="profile-empty"><i data-lucide="users"></i><h2>No recommendations yet</h2><p>Products appear here when reviews from your mutuals average at least 4 stars.</p><button class="profile-action" onclick="state.activeTab=\x27shop\x27;render()">Browse Shop</button></div>'}
+        </section></div>
+      </main>`;
     }
 
     function profilePhoto(value) {
@@ -2389,7 +2435,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
     function renderBottomNav() {
       const tabs = [['foryou','play','For You'],['shop','shopping-bag','Shop'],['inbox','message-square','Inbox'],['profile','user','Profile']];
       return `<nav ${state.peerCircleOpen?'inert':''} aria-label="Main navigation" class="shop-nav mobile-bottom-nav fixed bottom-0 inset-x-0 z-30 theme-header border-t theme-border px-2 py-1.5 items-center justify-around">
-        ${tabs.map(([id,icon,label])=>`<button onclick="state.activeTab='${id}';state.selectedProductId=null;window.scrollTo(0,0);render();if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle()" ${state.activeTab===id?'aria-current="page"':''} class="flex flex-col items-center justify-center gap-1 ${state.activeTab===id?'theme-text-primary':'theme-text-muted'}"><i data-lucide="${icon}" class="w-5 h-5"></i><span class="text-[10px] font-semibold">${label}</span></button>`).join('')}
+        ${tabs.map(([id,icon,label])=>`<button onclick="state.activeTab='${id}';state.selectedProductId=null;window.scrollTo(0,0);render();if(state.activeTab==='foryou')void loadForYou();else if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle()" ${state.activeTab===id?'aria-current="page"':''} class="flex flex-col items-center justify-center gap-1 ${state.activeTab===id?'theme-text-primary':'theme-text-muted'}"><i data-lucide="${icon}" class="w-5 h-5"></i><span class="text-[10px] font-semibold">${label}</span></button>`).join('')}
       </nav>`;
     }
 

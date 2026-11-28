@@ -441,3 +441,6 @@ body:has(.tutorial-dialog) .anim-fade-in,body:has(.tutorial-dialog) .anim-slide-
 .profile-counts strong{display:block;color:var(--text-primary);font-size:17px}
 .profile-connection-list{margin-top:7px;padding:9px;border-top:1px solid var(--border-subtle);max-height:235px;overflow:auto;font-size:13px}
 .profile-connection-list h3{font-weight:750}
+
+.for-you-grid .shop-card{height:100%}
+.for-you-quote{font-size:11px;color:var(--text-secondary);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
