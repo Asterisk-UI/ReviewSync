@@ -1725,8 +1725,8 @@ INITIAL_PRODUCTS.push(...extraProducts);
       {icon:'shopping-bag',title:'Open a product',description:'Tap a product card to see its photos, price, and options.',label:'Weekender Fleece Hoodie',tab:'shop',selector:'.shop-grid .shop-card'},
       {icon:'bookmark',title:'Save an item',description:'Tap the bookmark to save the item. You can find it later under Profile → Saved.',label:'Save item',tab:'shop',product:true,selector:'[title="Save item"]'},
       {icon:'notebook-pen',title:'Write a private note',description:'Tap the note icon. Pick a star rating, type your note, and tap Save private note. Find your notes in Profile → Product notes.',label:'Add a private note',tab:'shop',product:true,selector:'[aria-label="Add a private note"]'},
-      {icon:'user-plus',title:'Invite a friend',description:'In PeerCircle, tap Invite friend and enter the email they use to sign in to ReviewSync.',label:'Invite friend',tab:'peercircle',selector:'[data-guide="add-contact"]'},
-      {icon:'users',title:'Send the invitation',description:'Tap Send invitation. Your friend accepts in Inbox. Once connected, tap Chat next to their name in PeerCircle or open the conversation from Inbox.',label:'Send invitation',tab:'peercircle',contact:true,selector:'[data-guide="save-contact"]'},
+      {icon:'user-plus',title:'Invite a friend',description:'In PeerCircle, tap Invite friend and search for their full name or enter their ReviewSync email.',label:'Invite friend',tab:'peercircle',selector:'[data-guide="add-contact"]'},
+      {icon:'users',title:'Send the invitation',description:'Select a name from the results, then tap Send invitation. Your friend accepts in Inbox. Once connected, tap Chat next to their name in PeerCircle or open the conversation from Inbox.',label:'Send invitation',tab:'peercircle',contact:true,selector:'[data-guide="save-contact"]'},
       {icon:'shopping-cart',title:'Add an item to your cart',description:'Choose a variant and quantity, then tap Add to cart. Use Buy now for an order with just this item.',label:'Add to cart',tab:'shop',product:true,selector:'[title="Add to Cart"]'},
       {icon:'credit-card',title:'Complete checkout',description:'Select your items in Cart and tap Checkout. Enter the recipient and delivery address, then tap Place order to record the request. ReviewSync does not charge you or arrange delivery.',label:'Place order',tab:'shop',product:true,checkout:true,selector:'[data-guide="place-order"]'},
       {icon:'star',title:'Compare customer reviews',description:'Open a product’s Customer reviews. Use Verified purchases only to see verified feedback. ReviewMatch compares PeerCircle ratings with other shoppers, and SmartDecision lists the strengths and weaknesses they selected.',label:'Verified purchases only',tab:'shop',product:true,selector:'.review-filter'},
@@ -2023,12 +2023,84 @@ INITIAL_PRODUCTS.push(...extraProducts);
       }
     }
 
-    function sendPeerInvite(event) {
+    async function sendPeerInvite(event) {
       event.preventDefault();
-      const email=String(new FormData(event.currentTarget).get('email')).trim();
-      state.inviteEmail=email;
-      void runPeerAction('reviewsync_send_invite',{email_text:email},'Invitation sent. Your friend can accept in Inbox.');
+      if(state.peerBusy || state.inviteSearchBusy) return;
+      const query=String(new FormData(event.currentTarget).get('friend-query') || '').trim();
+      const message='Invitation sent. Your friend can accept in Inbox.';
+      state.inviteQuery=query;
+      if(state.inviteMember) {
+        await runPeerAction('reviewsync_invite_member',{member_id:state.inviteMember.member_id},message);
+        return;
+      }
+      if(query.includes('@')) {
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query)) {
+          state.peerActionError='Enter a valid email address.';
+          render();
+          return;
+        }
+        await runPeerAction('reviewsync_send_invite',{email_text:query},message);
+        return;
+      }
+      if(query.length<3 || query.length>80) {
+        state.peerActionError='Enter between 3 and 80 characters to search by name.';
+        render();
+        document.getElementById('peer-invite-query')?.focus();
+        return;
+      }
+      const revision=accountRevision;
+      const sequence=(state.inviteSearchSequence || 0)+1;
+      state.inviteSearchSequence=sequence;
+      state.inviteSearchBusy=true;
+      state.peerActionError='';
+      state.inviteResults=null;
+      render();
+      const {data,error}=await authClient.rpc('reviewsync_find_members',{search_text:query});
+      if(revision!==accountRevision || sequence!==state.inviteSearchSequence || !state.addFriendModalOpen) return;
+      state.inviteSearchBusy=false;
+      if(error) state.peerActionError=connectionHelp(error,'Name search could not load. Try again or use an email address.');
+      else state.inviteResults=data || [];
+      render();
+      (document.querySelector('.invite-result') || document.getElementById('peer-invite-query'))?.focus();
     }
+
+    function changeInviteQuery(input) {
+      if(state.inviteSearchBusy) return;
+      state.inviteQuery=input.value;
+      state.inviteResults=null;
+      state.inviteMember=null;
+      document.getElementById('peer-invite-results')?.replaceChildren();
+      document.getElementById('peer-invite-submit').textContent=inviteButtonLabel();
+    }
+
+    function selectInviteMember(id) {
+      state.inviteMember=state.inviteResults?.find(member=>member.member_id===id) || null;
+      if(state.inviteMember) {
+        state.inviteQuery=state.inviteMember.display_name;
+        state.peerActionError='';
+      }
+      render();
+      document.getElementById('peer-invite-submit')?.focus();
+    }
+
+    function inviteButtonLabel() {
+      if(state.inviteSearchBusy) return 'Searching…';
+      return state.inviteMember || (state.inviteQuery || '').includes('@') || tutorialStep>=0 ? 'Send invitation' : 'Search by name';
+    }
+
+    function renderInviteSearch() {
+      const results=state.inviteResults;
+      return `<p>Your friend can accept this invitation in their ReviewSync Inbox.</p>
+        <label>Friend’s full name or email<input id="peer-invite-query" name="friend-query" type="text" maxlength="254" required autocomplete="off" ${state.inviteSearchBusy?'readonly':''} value="${escapeHtml(state.inviteQuery || '')}" oninput="changeInviteQuery(this)"></label>
+        <div id="peer-invite-results" aria-live="polite">
+          ${state.inviteMember ? `<p>Selected ${escapeHtml(state.inviteMember.display_name)}</p>` :
+            results?.length ? results.map(member=>`<button class="invite-result profile-action" type="button" data-id="${escapeHtml(member.member_id)}" onclick="selectInviteMember(this.dataset.id)">
+              ${escapeHtml(member.display_name)}${results.some(other=>other.member_id!==member.member_id && other.display_name.toLowerCase()===member.display_name.toLowerCase()) ? `<small>Member ${escapeHtml(member.member_id.slice(-8))}</small>` : ''}
+            </button>`).join('') :
+            Array.isArray(results) ? '<p>No matching members. Try another name or use their email.</p>' : ''}
+        </div>`;
+    }
+
 
     function sendProductRecommendation(event) {
       event.preventDefault();
@@ -2045,7 +2117,11 @@ INITIAL_PRODUCTS.push(...extraProducts);
         state.shareNote='';
         state.sharePeer='';
       } else {
-        state.inviteEmail='';
+        state.inviteQuery='';
+        state.inviteMember=null;
+        state.inviteResults=null;
+        state.inviteSearchBusy=false;
+        state.inviteSearchSequence=(state.inviteSearchSequence || 0)+1;
         state.addFriendModalOpen=true;
       }
       render();
@@ -2059,9 +2135,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
           <div class="shop-heading"><h2 id="peer-sheet-title">${share?'Recommend to a friend':'Invite a friend'}</h2>
           <button type="button" class="shop-icon" aria-label="Close" ${sending} onclick="state.addFriendModalOpen=false;state.shareProductId=null;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
           ${share ? (peers().length ? `<label>Friend<select name="peer" aria-label="Friend" required><option value="">Choose a friend</option>${peers().map(peer=>`<option value="${escapeHtml(peer.peer_id)}" ${peer.peer_id===state.sharePeer?'selected':''}>${escapeHtml(peer.name)}</option>`).join('')}</select></label><label>Recommendation<textarea name="message" required maxlength="600" rows="3">${escapeHtml(state.shareNote)}</textarea></label>` : '<p>Invite a friend to PeerCircle before sharing a recommendation.</p>')
-          : `<p>Your friend can accept this invitation in their ReviewSync Inbox.</p><label>Friend’s ReviewSync email<input type="email" name="email" required maxlength="254" autocomplete="off" value="${escapeHtml(state.inviteEmail || '')}"></label>`}
+          : renderInviteSearch()}
           ${state.peerActionError?`<p role="alert">${escapeHtml(state.peerActionError)}</p>`:''}
-          <button class="account-submit" data-guide="save-contact" ${sending} ${share && !peers().length?'disabled':''}>${share?'Send recommendation':'Send invitation'}</button>
+          <button class="account-submit" id="peer-invite-submit" data-guide="save-contact" ${sending} ${share && !peers().length?'disabled':''}>${share?'Send recommendation':inviteButtonLabel()}</button>
         </form>
       </div>`;
     }

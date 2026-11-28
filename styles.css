@@ -427,3 +427,7 @@ body:has(.tutorial-dialog) .anim-fade-in,body:has(.tutorial-dialog) .anim-slide-
 .sample-reviews-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sample-reviews-heading h3{margin:0}.sample-reviews-heading span{font-size:10px;color:var(--text-secondary);border:1px solid var(--border-subtle);border-radius:4px;padding:2px 5px;white-space:nowrap}
 .sample-reviews>p{color:var(--text-muted);font-size:12px;margin:5px 0}.sample-reviews summary{cursor:pointer;font-size:12px;font-weight:700;padding:5px 0}
+
+#peer-invite-results:not(:empty){display:grid;gap:6px;margin:8px 0;max-height:180px;overflow:auto}
+.invite-result{display:flex;justify-content:space-between;gap:8px;text-align:left}
+.invite-result small{color:var(--text-muted);white-space:nowrap}

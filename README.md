@@ -40,3 +40,4 @@ Set the appropriate site URL and redirect settings in Supabase if you host the a
 ## Demo notes
 
 Purchase verification requires real purchase evidence from a trusted seller source. Public account creation alone cannot grant a verified badge. Checkout records an order request inside ReviewSync without charging the user or arranging shipment.
+Existing deployments can enable PeerCircle name search by running supabase/peer-name-search.sql. Signed-in members can search confirmed display names or invite by email.
