@@ -431,3 +431,13 @@ body:has(.tutorial-dialog) .anim-fade-in,body:has(.tutorial-dialog) .anim-slide-
 #peer-invite-results:not(:empty){display:grid;gap:6px;margin:8px 0;max-height:180px;overflow:auto}
 .invite-result{display:flex;justify-content:space-between;gap:8px;text-align:left}
 .invite-result small{color:var(--text-muted);white-space:nowrap}
+
+.profile-avatar{overflow:hidden}
+.profile-avatar img{width:100%;height:100%;object-fit:cover}
+.profile-connections{background:var(--bg-surface);padding:0 14px 12px}
+.profile-counts{display:flex;gap:5px}
+.profile-counts button{padding:6px 9px;color:var(--text-secondary);font-size:12px}
+.profile-counts button[aria-expanded=true]{color:#ba1741;text-decoration:underline;text-underline-offset:3px}
+.profile-counts strong{display:block;color:var(--text-primary);font-size:17px}
+.profile-connection-list{margin-top:7px;padding:9px;border-top:1px solid var(--border-subtle);max-height:235px;overflow:auto;font-size:13px}
+.profile-connection-list h3{font-weight:750}

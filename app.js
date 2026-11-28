@@ -513,6 +513,11 @@ INITIAL_PRODUCTS.push(...extraProducts);
       state.checkoutBusy = false;
       tutorialStep = -1;
       state.connections=[];
+      state.profileConnectionList="";
+      state.profilePhoto="";
+      state.profilePhotoEditor=false;
+      state.profilePhotoBusy=false;
+      state.profilePhotoError="";
       state.peerRecommendations=[];
       state.chatList=[];
       state.chatListError="";
@@ -538,7 +543,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       const id = state.accountProfile?.id;
       if (!id) return Promise.resolve(false);
       if (!accountReady) { showToast(state.accountStorageError || 'Account storage is unavailable.'); return Promise.resolve(false); }
-      const payload = JSON.parse(JSON.stringify(Object.fromEntries(privateFields.map(field => [field,state[field]]).concat([['recommendations',state.recommendations]]))));
+      const payload = JSON.parse(JSON.stringify(Object.fromEntries(privateFields.map(field => [field,state[field]]).concat([['recommendations',state.recommendations],['profilePhoto',state.profilePhoto]]))));
       const revision = accountRevision;
       accountWrites = accountWrites.then(async () => {
         if (revision !== accountRevision) return;
@@ -567,6 +572,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       state.orderLoadError = orderResult.error ? connectionHelp(orderResult.error,"Orders could not be loaded.") : "";
       state.orders = orderResult.data || [];
       state.recommendations = data?.payload?.recommendations || {};
+      state.profilePhoto=profilePhoto(data?.payload?.profilePhoto);
       for (const product of state.products) if (Array.isArray(state.recommendations[product.id])) product.peerReviews = state.recommendations[product.id];
       for (const field of privateFields) {
         if (Array.isArray(data?.payload?.[field])) state[field] = data.payload[field];
@@ -1224,7 +1230,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
                   const isActive = state.activeTab === item.id;
                   return `
                     <button
-                      onclick="state.activeTab='${item.id}'; state.selectedProductId=null; render(); if(['inbox','peercircle'].includes(state.activeTab))void refreshPeerCircle();"
+                      onclick="state.activeTab='${item.id}'; state.selectedProductId=null; render(); if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle();"
                       class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-bold transition ${
                         isActive
                           ? 'bg-[#FE2C55]/10 text-[#FE2C55]'
@@ -2194,6 +2200,69 @@ INITIAL_PRODUCTS.push(...extraProducts);
       return '<main class="main-workspace"><div class="content-container py-5"><h1 class="text-xl font-bold">For You</h1><p class="mt-3 text-sm theme-text-secondary">Browse products and save your picks in Shop.</p><button class="mt-3 text-sm font-bold" onclick="state.activeTab=\'shop\';render()">Open Shop →</button></div></main>';
     }
 
+    function profilePhoto(value) {
+      return typeof value==='string' && value.length<=170000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
+    }
+
+    async function saveProfilePhoto(event,remove=false) {
+      event.preventDefault();
+      if(state.profilePhotoBusy) return;
+      const previous=state.profilePhoto;
+      const revision=accountRevision;
+      const file=remove?null:new FormData(event.currentTarget).get('photo');
+      state.profilePhotoBusy=true;
+      state.profilePhotoError='';
+      render();
+      try {
+        const next=remove?'':await encodeReviewPhoto(file);
+        if(revision!==accountRevision) return;
+        state.profilePhoto=next;
+        if(!await persistState()) throw Error('Could not save your profile photo. Try again.');
+        if(revision!==accountRevision) return;
+        state.profilePhotoEditor=false;
+        showToast(remove?'Profile photo removed.':'Profile photo updated.');
+      } catch(error) {
+        if(revision!==accountRevision) return;
+        state.profilePhoto=previous;
+        state.profilePhotoError=error.message;
+      } finally {
+        if(revision===accountRevision) {
+          state.profilePhotoBusy=false;
+          render();
+        }
+      }
+    }
+
+    function renderProfilePhotoEditor() {
+      const disabled=state.profilePhotoBusy?'disabled':'';
+      return `<div class="overlay-backdrop">
+        <form role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet" onsubmit="saveProfilePhoto(event)">
+          <div class="shop-heading"><h2 id="edit-profile-title">Change profile photo</h2><button type="button" class="shop-icon" aria-label="Close photo editor" ${disabled} onclick="state.profilePhotoEditor=false;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+          <label>Choose a photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required ${disabled}></label>
+          <p>Choose a JPEG, PNG, or WebP under 8 MB.</p>
+          ${state.profilePhotoError?`<p role="alert">${escapeHtml(state.profilePhotoError)}</p>`:''}
+          <button class="account-submit" ${disabled}>${state.profilePhotoBusy?'Saving…':'Save photo'}</button>
+          ${state.profilePhoto?`<button type="button" class="profile-action mt-2" ${disabled} onclick="saveProfilePhoto(event,true)">Remove photo</button>`:''}
+        </form>
+      </div>`;
+    }
+
+    function renderProfileConnections() {
+      const peers=state.connections||[];
+      const lists=[
+        {label:'Following',people:peers.filter(person=>person.status==='accepted' || (person.status==='following' && !person.incoming))},
+        {label:'Followers',people:peers.filter(person=>person.status==='accepted' || (person.status==='following' && person.incoming))},
+        {label:'Mutuals',people:peers.filter(person=>person.status==='accepted')}
+      ];
+      const active=lists.find(list=>list.label===state.profileConnectionList);
+      return `<section class="profile-connections" aria-label="Profile connections">
+        <div class="profile-counts">${lists.map(list=>`<button data-list="${list.label}" aria-expanded="${active===list}" onclick="state.profileConnectionList=state.profileConnectionList===this.dataset.list?'':this.dataset.list;render()"><strong>${list.people.length}</strong>${list.label}</button>`).join('')}</div>
+        ${state.peerError?`<p class="theme-text-secondary text-xs mt-2">${escapeHtml(state.peerError)}</p>`:''}
+        ${active?`<div class="profile-connection-list"><h3>${active.label}</h3>${active.people.length?active.people.map(person=>peerRow(person.name,person.status==='accepted'?'Mutual':person.incoming?'Follows you':'You follow them')).join(''):'<p class="theme-text-secondary">No people in this list yet.</p>'}</div>`:''}
+      </section>`;
+    }
+
+
     function renderProfileTab() {
       const profile = state.accountProfile;
       const savedItems = state.products.filter(product => state.wishlistIds.includes(product.id));
@@ -2210,10 +2279,12 @@ INITIAL_PRODUCTS.push(...extraProducts);
         </header>
         <div class="shop-wrap">
           <section class="profile-identity">
-            <div class="profile-avatar" aria-hidden="true">${escapeHtml(profile.initials)}</div>
+            <div class="profile-avatar">${state.profilePhoto ? `<img src="${escapeHtml(state.profilePhoto)}" alt="Your profile photo">` : escapeHtml(profile.initials)}</div>
             <div class="min-w-0"><h2>${escapeHtml(profile.name)}</h2><p>${escapeHtml(profile.email)}</p></div>
           </section>
-          <section class="profile-links" aria-label="Shopping shortcuts">
+          ${renderProfileConnections()}
+          <section class="profile-links" aria-label="Profile and shopping shortcuts">
+            <button class="profile-action" onclick="state.profilePhotoError='';state.profilePhotoEditor=true;render()"><i data-lucide="camera"></i> Edit photo</button>
             <button id="profile-guide" class="profile-action" onclick="showTutorial(0,this)"><i data-lucide="circle-help"></i> How to use</button>
             <button class="profile-action" onclick="state.cartOpen=true;render()"><i data-lucide="shopping-cart"></i> Cart</button>
           </section>
@@ -2297,6 +2368,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       if (state.cartOpen) html += renderCart();
       if (state.checkoutOpen) html += renderCheckout();
       if (state.reviewEditor) html += renderReviewEditor();
+      if (state.profilePhotoEditor) html += renderProfilePhotoEditor();
 
       return html;
     }
@@ -2304,7 +2376,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
     function renderBottomNav() {
       const tabs = [['foryou','play','For You'],['shop','shopping-bag','Shop'],['inbox','message-square','Inbox'],['profile','user','Profile']];
       return `<nav ${state.peerCircleOpen?'inert':''} aria-label="Main navigation" class="shop-nav mobile-bottom-nav fixed bottom-0 inset-x-0 z-30 theme-header border-t theme-border px-2 py-1.5 items-center justify-around">
-        ${tabs.map(([id,icon,label])=>`<button onclick="state.activeTab='${id}';state.selectedProductId=null;window.scrollTo(0,0);render();if(['inbox','peercircle'].includes(state.activeTab))void refreshPeerCircle()" ${state.activeTab===id?'aria-current="page"':''} class="flex flex-col items-center justify-center gap-1 ${state.activeTab===id?'theme-text-primary':'theme-text-muted'}"><i data-lucide="${icon}" class="w-5 h-5"></i><span class="text-[10px] font-semibold">${label}</span></button>`).join('')}
+        ${tabs.map(([id,icon,label])=>`<button onclick="state.activeTab='${id}';state.selectedProductId=null;window.scrollTo(0,0);render();if(['inbox','profile'].includes(state.activeTab))void refreshPeerCircle()" ${state.activeTab===id?'aria-current="page"':''} class="flex flex-col items-center justify-center gap-1 ${state.activeTab===id?'theme-text-primary':'theme-text-muted'}"><i data-lucide="${icon}" class="w-5 h-5"></i><span class="text-[10px] font-semibold">${label}</span></button>`).join('')}
       </nav>`;
     }
 
@@ -2366,7 +2438,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       placeTutorial();
     }
 
-    window.addEventListener('focus',()=>{if(tutorialStep<0 && ['inbox','peercircle'].includes(state.activeTab)) void refreshPeerCircle();});
+    window.addEventListener('focus',()=>{if(tutorialStep<0 && ['inbox','profile'].includes(state.activeTab)) void refreshPeerCircle();});
 
     window.setInterval(()=>{if(!document.hidden && tutorialStep<0 && state.activeTab==="inbox" && state.chatPeer) void refreshChatThread();},8000);
 
