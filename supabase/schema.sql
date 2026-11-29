@@ -69,7 +69,23 @@ begin
       ('p7','Halo Rechargeable Desk Lamp','Standard',699), ('p8','Pocket USB-C Power Bank','Standard',999),
       ('p9','Cloud Buds Wireless Earbuds','Standard',1099), ('p10','Everyday Canvas Tote','Standard',349),
       ('p11','Studio Grip Yoga Mat','Standard',649), ('p12','Metro Foldable Umbrella','Standard',479),
-      ('p13','Brew At Home Glass Pitcher','Standard',599), ('p14','Studio 68 Mechanical Keyboard','Standard',1899)
+      ('p13','Brew At Home Glass Pitcher','Standard',599), ('p14','Studio 68 Mechanical Keyboard','Standard',1899),
+      ('p15','Mint Clear Phone Case','Standard',289),
+      ('p16','Compact USB-C Wall Charger','Standard',549),
+      ('p17','Pocket Bluetooth Speaker','Standard',849),
+      ('p18','Felt Laptop Sleeve 13 inch','Standard',459),
+      ('p19','Tinted Rose Lip Balm','Standard',249),
+      ('p20','Daily Sun Gel SPF 50','Standard',459),
+      ('p21','Gentle Daily Face Wash','Standard',329),
+      ('p22','Matte Claw Clip','Standard',129),
+      ('p23','Bamboo Spice Rack Set','Standard',699),
+      ('p24','Digital Kitchen Scale','Standard',499),
+      ('p25','Terracotta Enamel Mug','Standard',279),
+      ('p26','Compact Digital Alarm Clock','Standard',589),
+      ('p27','Compact Running Belt','Standard',359),
+      ('p28','Resistance Band Set','Standard',399),
+      ('p29','Everyday Canvas Bucket Hat','Standard',349),
+      ('p30','Travel Packing Cube Set','Standard',599)
   )
   select jsonb_agg(jsonb_build_object('product_id',c.product_id,'title',c.title,'variant',c.variant,'qty',l.qty,'unit_price',c.price) order by c.product_id,c.variant),
          sum(l.qty*c.price), count(distinct (c.product_id,c.variant))
@@ -116,7 +132,7 @@ create table if not exists public.reviewsync_recommendations (
   id uuid primary key default gen_random_uuid(),
   sender uuid not null references auth.users(id) on delete cascade,
   recipient uuid not null references auth.users(id) on delete cascade,
-  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')),
+  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30')),
   note text not null check (char_length(note) between 1 and 600),
   created_at timestamptz not null default now()
 );
@@ -197,7 +213,7 @@ create table if not exists public.reviewsync_purchase_evidence (
   source text not null check (source in ('tiktok_shop','connected_merchant')),
   source_line_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
-  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')),
+  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30')),
   fulfilled_at timestamptz not null,
   revoked_at timestamptz,
   primary key(source,source_line_id)
@@ -209,7 +225,7 @@ grant select,insert,update,delete on public.reviewsync_purchase_evidence to serv
 
 create table if not exists public.reviewsync_product_reviews (
   user_id uuid not null references auth.users(id) on delete cascade,
-  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')),
+  product_id text not null check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30')),
   rating integer not null check (rating between 1 and 5),
   body text not null check (char_length(body) between 10 and 1500),
   strength text check (strength in ('Quality','Value','Fit and usability','Packaging','Delivery','Durability')),
@@ -361,11 +377,11 @@ commit;
 begin;
 -- Extend existing installations, where CREATE TABLE IF NOT EXISTS skipped the new checks.
 alter table public.reviewsync_recommendations drop constraint if exists reviewsync_recommendations_product_id_check;
-alter table public.reviewsync_recommendations add constraint reviewsync_recommendations_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14'));
+alter table public.reviewsync_recommendations add constraint reviewsync_recommendations_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30'));
 alter table public.reviewsync_purchase_evidence drop constraint if exists reviewsync_purchase_evidence_product_id_check;
-alter table public.reviewsync_purchase_evidence add constraint reviewsync_purchase_evidence_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14'));
+alter table public.reviewsync_purchase_evidence add constraint reviewsync_purchase_evidence_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30'));
 alter table public.reviewsync_product_reviews drop constraint if exists reviewsync_product_reviews_product_id_check;
-alter table public.reviewsync_product_reviews add constraint reviewsync_product_reviews_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14'));
+alter table public.reviewsync_product_reviews add constraint reviewsync_product_reviews_product_id_check check (product_id in ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p24','p25','p26','p27','p28','p29','p30'));
 commit;
 begin;
 

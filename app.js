@@ -351,6 +351,141 @@ INITIAL_PRODUCTS.push(...extraProducts);
     }
 
 
+    const expandedCatalog = [
+  [
+    "p15",
+    "Mint Clear Phone Case",
+    "Tech",
+    289,
+    389,
+    "A transparent case with a flexible mint bumper and raised camera edges."
+  ],
+  [
+    "p16",
+    "Compact USB-C Wall Charger",
+    "Tech",
+    549,
+    699,
+    "A travel-size USB-C wall charger with a matching cable."
+  ],
+  [
+    "p17",
+    "Pocket Bluetooth Speaker",
+    "Tech",
+    849,
+    1099,
+    "A small rechargeable speaker for a desk or picnic."
+  ],
+  [
+    "p18",
+    "Felt Laptop Sleeve 13 inch",
+    "Tech",
+    459,
+    599,
+    "A soft gray sleeve for a 13-inch laptop."
+  ],
+  [
+    "p19",
+    "Tinted Rose Lip Balm",
+    "Skincare",
+    249,
+    329,
+    "A rose-tinted everyday lip balm in a twist-up tube."
+  ],
+  [
+    "p20",
+    "Daily Sun Gel SPF 50",
+    "Skincare",
+    459,
+    599,
+    "A lightweight face sunscreen in a compact tube."
+  ],
+  [
+    "p21",
+    "Gentle Daily Face Wash",
+    "Skincare",
+    329,
+    429,
+    "A sage green tube of gentle everyday facial cleanser."
+  ],
+  [
+    "p22",
+    "Matte Claw Clip",
+    "Fashion",
+    129,
+    199,
+    "A neutral hair clip with a matte finish."
+  ],
+  [
+    "p23",
+    "Bamboo Spice Rack Set",
+    "Home & Living",
+    699,
+    899,
+    "A bamboo countertop rack with small glass spice jars."
+  ],
+  [
+    "p24",
+    "Digital Kitchen Scale",
+    "Home & Living",
+    499,
+    649,
+    "A slim kitchen scale for measuring baking and coffee ingredients."
+  ],
+  [
+    "p25",
+    "Terracotta Enamel Mug",
+    "Home & Living",
+    279,
+    379,
+    "A lightweight enamel mug in a warm terracotta shade."
+  ],
+  [
+    "p26",
+    "Compact Digital Alarm Clock",
+    "Home & Living",
+    589,
+    759,
+    "A small ivory bedside clock with a clear display."
+  ],
+  [
+    "p27",
+    "Compact Running Belt",
+    "Sports & Outdoors",
+    359,
+    479,
+    "A zippered running pouch for keys and a phone."
+  ],
+  [
+    "p28",
+    "Resistance Band Set",
+    "Sports & Outdoors",
+    399,
+    549,
+    "A compact set of loop bands for at-home exercise."
+  ],
+  [
+    "p29",
+    "Everyday Canvas Bucket Hat",
+    "Fashion",
+    349,
+    469,
+    "A tan cotton bucket hat with a soft brim."
+  ],
+  [
+    "p30",
+    "Travel Packing Cube Set",
+    "Accessories",
+    599,
+    799,
+    "Stackable cream and olive organizers for a carry-on."
+  ]
+].map(([id,title,category,price,originalPrice,description])=>({
+      id,title,shortTitle:title,brand:"Shop catalog",category,price,originalPrice,description,storeBadge:"",
+      gallery:[{label:title,icon:"",bg:"from-zinc-200 to-zinc-100",caption:description}],peerReviews:[],publicReviews:[]
+    }));
+    INITIAL_PRODUCTS.push(...expandedCatalog);
+
     function getProductVariants(product) {
       const map = {
         p1: [
@@ -1336,6 +1471,54 @@ INITIAL_PRODUCTS.push(...extraProducts);
   ],
   "p14": [
     "assets/p14-1.jpg"
+  ],
+  "p15": [
+    "assets/p15-1.jpg"
+  ],
+  "p16": [
+    "assets/p16-1.jpg"
+  ],
+  "p17": [
+    "assets/p17-1.jpg"
+  ],
+  "p18": [
+    "assets/p18-1.jpg"
+  ],
+  "p19": [
+    "assets/p19-1.jpg"
+  ],
+  "p20": [
+    "assets/p20-1.jpg"
+  ],
+  "p21": [
+    "assets/p21-1.jpg"
+  ],
+  "p22": [
+    "assets/p22-1.jpg"
+  ],
+  "p23": [
+    "assets/p23-1.jpg"
+  ],
+  "p24": [
+    "assets/p24-1.jpg"
+  ],
+  "p25": [
+    "assets/p25-1.jpg"
+  ],
+  "p26": [
+    "assets/p26-1.jpg"
+  ],
+  "p27": [
+    "assets/p27-1.jpg"
+  ],
+  "p28": [
+    "assets/p28-1.jpg"
+  ],
+  "p29": [
+    "assets/p29-1.jpg"
+  ],
+  "p30": [
+    "assets/p30-1.jpg"
   ]
 };
 ;
@@ -2292,9 +2475,9 @@ INITIAL_PRODUCTS.push(...extraProducts);
           <label class="fyp-search"><i data-lucide="search" class="w-4 h-4"></i><input id="fyp-people-query" aria-label="Search people" type="search" maxlength="80" placeholder="Search people by name or @handle" oninput="searchPeople(this)" value="${escapeHtml(state.peopleQuery)}"></label>
           <div id="fyp-people" class="fyp-people" aria-live="polite">${renderPeopleResults()}</div>
         </div></header>
-        <div class="fyp-feed">
-          ${state.forYouError?`<p class="fyp-feed-status" role="alert">${escapeHtml(state.forYouError)}</p>`:''}
+                  ${state.forYouError?`<p class="fyp-feed-status" role="alert">${escapeHtml(state.forYouError)}</p>`:''}
           <p class="fyp-feed-status">${state.forYouLoading?'Finding recommendations…':reviewed.length?'Recommended by your mutuals':'Discover products · Mutual reviews appear here once available'}</p>
+        <div class="fyp-feed">
           ${entries.map(({review,product})=>`<article class="fyp-product">
             <div class="fyp-picture">${productPhoto(product)}</div>
             <div class="fyp-product-info"><div class="fyp-price">${formatPeso(product.price)}</div><h2>${escapeHtml(product.shortTitle)}</h2>
