@@ -514,12 +514,20 @@ INITIAL_PRODUCTS.push(...extraProducts);
       tutorialStep = -1;
       state.connections=[];
       state.forYouItems=[];
+      state.peopleQuery="";
+      state.peopleResults=[];
+      state.peopleError="";
+      state.profileDetailsDraft=null;
+      state.profileDetailsBusy=false;
+      state.profileDetailsError="";
       state.forYouLoading=false;
       state.forYouError="";
       state.profileConnectionList="";
       state.profilePhoto="";
       state.profilePhotoEditor=false;
       state.profilePhotoFile=null;
+      state.profilePhotoPreview="";
+      state.profilePhotoReading=false;
       state.profilePhotoBusy=false;
       state.profilePhotoError="";
       state.peerRecommendations=[];
@@ -567,9 +575,10 @@ INITIAL_PRODUCTS.push(...extraProducts);
       resetPrivateState();
       state.accountProfile = null;
       if (!user) return;
-      const [{data,error},orderResult] = await Promise.all([
+      const [{data,error},orderResult,handleResult] = await Promise.all([
         authClient.from('reviewsync_account_state').select('payload').eq('user_id',user.id).maybeSingle(),
-        authClient.from('reviewsync_orders').select('id,placed_at,items,subtotal').order('placed_at',{ascending:false}).limit(100)
+        authClient.from('reviewsync_orders').select('id,placed_at,items,subtotal').order('placed_at',{ascending:false}).limit(100),
+        authClient.rpc('reviewsync_my_handle')
       ]);
       if (revision !== accountRevision) return;
       state.accountStorageError = error ? connectionHelp(error,"Account data could not be loaded.") : "";
@@ -584,7 +593,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       const name = user.user_metadata?.display_name || user.email.split('@')[0];
       state.accountProfile = {
         id:user.id, name, email:user.email, initials:name.trim().split(/\s+/).map(word=>word[0]).join('').slice(0,2).toUpperCase(),
-        handle:'@'+name.toLowerCase().replace(/\s+/g,'.'), role:'member', provider:'Email'
+        handle:handleResult.data || '', role:'member', provider:'Email'
       };
       accountReady = !error;
       await refreshPeerCircle(false);
@@ -623,6 +632,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       if (!authClient || state.authBusy) return;
       const form = new FormData(event.currentTarget);
       const email = String(form.get('email')).trim();
+      state.authEmail=email;
       const password = String(form.get('password'));
       const name = String(form.get('name') || '').trim();
       if (state.authMode === 'signup' && !name) {
@@ -642,10 +652,12 @@ INITIAL_PRODUCTS.push(...extraProducts);
         if (result.data.session) await useSession(result.data.session.user);
         else {
           state.authMode = 'login';
-          state.authNotice = 'Check your email for a confirmation link, then sign in.';
+          state.authNotice = 'This Supabase project still requires email confirmation. Confirm your email before signing in.';
         }
       } catch (error) {
-        state.authError = error.message || 'Account access failed. Please try again.';
+        state.authError = error.code==='invalid_credentials' ? 'That email and password did not match. Check them and try again.'
+          : error.code==='email_not_confirmed' ? 'This account has not confirmed its email yet. Contact your ReviewSync administrator if you need help.'
+          : error.message || 'Account access failed. Please try again.';
       } finally {
         state.authBusy = false;
         render();
@@ -677,7 +689,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
         <h1>${signup ? 'Create your account' : 'Sign in'}</h1>
         <form onsubmit="handleEmailAuthSubmit(event)">
           ${signup ? '<label>Full name<input name="name" autocomplete="name" maxlength="80" required></label>' : ''}
-          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <label>Email<input type="email" name="email" autocomplete="email" required value="${escapeHtml(state.authEmail || '')}"></label>
           <label>Password<input type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}" ${signup ? 'minlength="8"' : ''} required></label>
           ${state.authError ? '<p role="alert">' + escapeHtml(state.authError) + '</p>' : ''}
           ${state.authNotice ? '<p role="status">' + escapeHtml(state.authNotice) + '</p>' : ''}
@@ -1425,12 +1437,22 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
     async function encodeReviewPhoto(file) {
       if(!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size>8000000) throw Error('Choose a JPEG, PNG, or WebP image under 8 MB.');
-      const picture=await createImageBitmap(file);
+      return encodePhoto(file,720);
+    }
+
+    async function encodePhoto(file,maxSize) {
+      const url=URL.createObjectURL(file);
+      const picture=new Image();
       try {
-        const scale=Math.min(1,720/Math.max(picture.width,picture.height));
+        await new Promise((resolve,reject)=>{
+          picture.onload=resolve;
+          picture.onerror=()=>reject(Error('This browser could not read the picture. Try saving it as a JPG or PNG first.'));
+          picture.src=url;
+        });
+        const scale=Math.min(1,maxSize/Math.max(picture.naturalWidth,picture.naturalHeight));
         const canvas=document.createElement('canvas');
-        canvas.width=Math.max(1,Math.round(picture.width*scale));
-        canvas.height=Math.max(1,Math.round(picture.height*scale));
+        canvas.width=Math.max(1,Math.round(picture.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(picture.naturalHeight*scale));
         const context=canvas.getContext('2d');
         context.fillStyle='#fff';
         context.fillRect(0,0,canvas.width,canvas.height);
@@ -1440,7 +1462,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
           if(photo.length<=170000) return photo;
         }
         throw Error('This photo is too detailed. Try another image.');
-      } finally {picture.close();}
+      } finally {URL.revokeObjectURL(url);}
     }
 
     async function saveProductReview(event) {
@@ -2010,7 +2032,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
         if(state.chatPeer) await refreshChatThread();
         else await refreshChatList(false);
       }
-      if(shouldRender && !state.chatPeer && !state.profilePhotoEditor) render();
+      if(shouldRender && !state.chatPeer && !state.profilePhotoEditor && !state.profileDetailsDraft) render();
     }
 
     async function runPeerAction(method,values,success) {
@@ -2221,64 +2243,164 @@ INITIAL_PRODUCTS.push(...extraProducts);
       }
     }
 
+    let peopleSearchTimer;
+    function searchPeople(input) {
+      const query=input.value.trim();
+      state.peopleQuery=input.value;
+      state.peopleResults=[];
+      state.peopleError='';
+      clearTimeout(peopleSearchTimer);
+      const results=document.getElementById('fyp-people');
+      if(!results) return;
+      if(query.length<3) {
+        results.innerHTML=renderPeopleResults();
+        return;
+      }
+      results.innerHTML='<p role="status">Searching people…</p>';
+      const revision=accountRevision;
+      peopleSearchTimer=setTimeout(async()=>{
+        const {data,error}=await authClient.rpc('reviewsync_search_profiles',{search_text:query});
+        if(revision!==accountRevision || state.peopleQuery.trim()!==query) return;
+        state.peopleResults=data || [];
+        state.peopleError=error?connectionHelp(error,'People search could not load. Try again.'):'';
+        const panel=document.getElementById('fyp-people');
+        if(panel) panel.innerHTML=renderPeopleResults();
+      },220);
+    }
+
+    function renderPeopleResults() {
+      if(state.peopleQuery.trim().length<3) return state.peopleQuery?'<p>Enter at least 3 characters.</p>':'';
+      if(state.peopleError) return `<p role="alert">${escapeHtml(state.peopleError)}</p>`;
+      if(!state.peopleResults.length) return '<p>No people found.</p>';
+      return state.peopleResults.map(person=>{
+        const connection=(state.connections||[]).find(item=>item.peer_id===person.member_id);
+        const following=connection?.status==='accepted'||(connection?.status==='following'&&!connection.incoming);
+        const label=following?'Unfollow':connection?.status==='following'?'Follow back':'Follow';
+        return `<div class="fyp-person"><div class="peer-avatar" aria-hidden="true">${escapeHtml(person.display_name[0].toUpperCase())}</div>
+          <span><strong>${escapeHtml(person.display_name)}</strong><small>${escapeHtml(person.handle || '')}</small></span>
+          <button type="button" class="profile-action" data-id="${escapeHtml(person.member_id)}" onclick="followPeer(this.dataset.id,${!following})">${label}</button>
+        </div>`;
+      }).join('');
+    }
+
     function renderForYouTab() {
-      const entries=(state.forYouItems||[]).map(review=>({review,product:state.products.find(item=>item.id===review.product_id)})).filter(entry=>entry.product);
-      return `<main class="main-workspace">
-        <header class="sticky top-0 z-20 theme-header border-b theme-border"><div class="shop-wrap shop-top">
-          <h1 class="shop-brand">For You</h1><button class="shop-icon" aria-label="Refresh recommendations" onclick="loadForYou()"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button>
+      const reviewed=(state.forYouItems||[]).map(review=>({review,product:state.products.find(item=>item.id===review.product_id)})).filter(entry=>entry.product);
+      const entries=reviewed.length?reviewed:state.products.slice(-6).map(product=>({product,review:null}));
+      return `<main class="main-workspace fyp-workspace">
+        <header class="fyp-header"><div class="shop-wrap">
+          <div class="fyp-headline"><h1>For You</h1><button class="shop-icon" aria-label="Refresh recommendations" onclick="loadForYou()"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button></div>
+          <label class="fyp-search"><i data-lucide="search" class="w-4 h-4"></i><input id="fyp-people-query" aria-label="Search people" type="search" maxlength="80" placeholder="Search people by name or @handle" oninput="searchPeople(this)" value="${escapeHtml(state.peopleQuery)}"></label>
+          <div id="fyp-people" class="fyp-people" aria-live="polite">${renderPeopleResults()}</div>
         </div></header>
-        <div class="shop-wrap"><section class="shop-section">
-          <div class="shop-heading"><h2>Recommended by your mutuals</h2></div>
-          ${state.forYouLoading?'<p role="status" class="text-sm theme-text-secondary">Finding recommendations…</p>':
-            state.forYouError?`<p role="alert" class="text-sm theme-text-secondary">${escapeHtml(state.forYouError)}</p>`:
-            entries.length?`<div class="shop-grid for-you-grid">${entries.map(({review,product})=>`
-              <button class="shop-card" data-id="${escapeHtml(product.id)}" onclick="openProductDetail(this.dataset.id)">
-                <span class="shop-img">${productPhoto(product)}</span>
-                <span class="shop-meta">
-                  <span class="shop-title">${escapeHtml(product.shortTitle)}</span>
-                  <span class="shop-price">${formatPeso(product.price)}</span>
-                  <span class="shop-rating shop-peer">★ ${Number(review.average_rating).toFixed(1)} · ${Number(review.review_count)} mutual ${Number(review.review_count)===1?'review':'reviews'}</span>
-                  <span class="for-you-quote">“${escapeHtml(review.review_excerpt)}”</span>
-                  <span class="shop-byline">${escapeHtml(review.reviewer_name)} · PeerCircle</span>
-                </span>
-              </button>`).join('')}</div>`:
-            '<div class="profile-empty"><i data-lucide="users"></i><h2>No recommendations yet</h2><p>Products appear here when reviews from your mutuals average at least 4 stars.</p><button class="profile-action" onclick="state.activeTab=\x27shop\x27;render()">Browse Shop</button></div>'}
-        </section></div>
+        <div class="fyp-feed">
+          ${state.forYouError?`<p class="fyp-feed-status" role="alert">${escapeHtml(state.forYouError)}</p>`:''}
+          <p class="fyp-feed-status">${state.forYouLoading?'Finding recommendations…':reviewed.length?'Recommended by your mutuals':'Discover products · Mutual reviews appear here once available'}</p>
+          ${entries.map(({review,product})=>`<article class="fyp-product">
+            <div class="fyp-picture">${productPhoto(product)}</div>
+            <div class="fyp-product-info"><div class="fyp-price">${formatPeso(product.price)}</div><h2>${escapeHtml(product.shortTitle)}</h2>
+              ${review?`<p>★ ${Number(review.average_rating).toFixed(1)} · ${Number(review.review_count)} mutual ${Number(review.review_count)===1?'review':'reviews'}</p><blockquote>“${escapeHtml(review.review_excerpt)}”<cite>${escapeHtml(review.reviewer_name)} · PeerCircle</cite></blockquote>`:`<p>${escapeHtml(product.category)}</p>`}
+              <button class="fyp-view" data-id="${escapeHtml(product.id)}" onclick="openProductDetail(this.dataset.id)">View product</button>
+            </div>
+          </article>`).join('')}
+        </div>
       </main>`;
+    }
+
+    function renderProfileDetailsEditor() {
+      const busy=state.profileDetailsBusy?'disabled':'';
+      const data=state.profileDetailsDraft;
+      return `<div class="overlay-backdrop"><form role="dialog" aria-modal="true" aria-labelledby="profile-details-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet" onsubmit="saveProfileDetails(event)">
+        <div class="shop-heading"><h2 id="profile-details-title">Edit profile</h2><button class="shop-icon" type="button" aria-label="Close profile editor" ${busy} onclick="state.profileDetailsDraft=null;render()">×</button></div>
+        <label>Display name<input name="name" value="${escapeHtml(data.name)}" required minlength="2" maxlength="80" ${busy}></label>
+        <label>Unique @handle<input name="handle" value="${escapeHtml(data.handle)}" placeholder="@yourname" required maxlength="25" autocapitalize="none" autocomplete="off" spellcheck="false" ${busy}></label>
+        <p>Use 3 to 24 letters, numbers, or underscores. People can search for you by name or @handle.</p>
+        ${state.profileDetailsError?`<p role="alert">${escapeHtml(state.profileDetailsError)}</p>`:''}
+        <button class="account-submit" ${busy}>${busy?'Saving…':'Save profile'}</button>
+      </form></div>`;
+    }
+
+    function openProfileDetailsEditor() {
+      state.profileDetailsError='';
+      state.profileDetailsDraft={name:state.accountProfile.name,handle:state.accountProfile.handle};
+      render();
+    }
+
+    async function saveProfileDetails(event) {
+      event.preventDefault();
+      if(state.profileDetailsBusy) return;
+      const form=new FormData(event.currentTarget);
+      const revision=accountRevision;
+      const name=String(form.get('name')).trim();
+      const handle=String(form.get('handle')).trim();
+      state.profileDetailsDraft={name,handle};
+      state.profileDetailsBusy=true;
+      state.profileDetailsError='';
+      render();
+      try {
+        const {data,error}=await authClient.rpc('reviewsync_save_profile',{full_name:name,requested_handle:handle});
+        if(revision!==accountRevision) return;
+        if(error) throw error;
+        Object.assign(state.accountProfile,{name,handle:data,initials:name.split(/\s+/).map(word=>word[0]).join('').slice(0,2).toUpperCase()});
+        state.profileDetailsDraft=null;
+        showToast('Profile updated.');
+      } catch(error) {
+        if(revision===accountRevision) state.profileDetailsError=error.code==='P0001'?error.message:connectionHelp(error,'Profile could not be saved.');
+      } finally {
+        if(revision===accountRevision) {
+          state.profileDetailsBusy=false;
+          render();
+        }
+      }
     }
 
     function profilePhoto(value) {
       return typeof value==='string' && value.length<=170000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
     }
 
-    function chooseProfilePhoto(input) {
-      state.profilePhotoFile=input.files?.[0] || null;
-      document.getElementById('profile-photo-selection').textContent=state.profilePhotoFile ? 'Selected '+state.profilePhotoFile.name : '';
+    async function chooseProfilePhoto(input) {
+      const file=input.files?.[0] || null;
+      const revision=accountRevision;
+      state.profilePhotoFile=file;
+      state.profilePhotoPreview='';
+      state.profilePhotoError='';
+      state.profilePhotoReading=Boolean(file);
+      render();
+      if(!file) return;
+      try {
+        if(file.size>20000000) throw Error('Choose a picture under 20 MB.');
+        if(file.type && !file.type.startsWith('image/')) throw Error('Choose an image file.');
+        const preview=await encodePhoto(file,360);
+        if(revision===accountRevision && state.profilePhotoFile===file) state.profilePhotoPreview=preview;
+      } catch(error) {
+        if(revision===accountRevision && state.profilePhotoFile===file) state.profilePhotoError=error.message;
+      } finally {
+        if(revision===accountRevision && state.profilePhotoFile===file) {
+          state.profilePhotoReading=false;
+          render();
+        }
+      }
     }
 
     async function saveProfilePhoto(event,remove=false) {
       event.preventDefault();
-      if(state.profilePhotoBusy) return;
+      if(state.profilePhotoBusy || state.profilePhotoReading) return;
       const previous=state.profilePhoto;
       const revision=accountRevision;
-      const file=state.profilePhotoFile;
-      if(!remove && !file) {
-        state.profilePhotoError='Choose a photo before saving.';
+      if(!remove && !state.profilePhotoPreview) {
+        state.profilePhotoError ||= 'Choose a photo and wait for the preview before saving.';
         render();
-        document.querySelector('#profile-photo-input')?.focus();
         return;
       }
       state.profilePhotoBusy=true;
       state.profilePhotoError='';
+      state.profilePhoto=remove?'':state.profilePhotoPreview;
       render();
       try {
-        const next=remove?'':await encodeReviewPhoto(file);
-        if(revision!==accountRevision) return;
-        state.profilePhoto=next;
-        if(!await persistState()) throw Error('Could not save your profile photo. Try again.');
+        if(!await persistState()) throw Error(state.accountStorageError || 'Could not save your profile photo. Check your connection and tap Save photo again.');
         if(revision!==accountRevision) return;
         state.profilePhotoEditor=false;
         state.profilePhotoFile=null;
+        state.profilePhotoPreview='';
         showToast(remove?'Profile photo removed.':'Profile photo updated.');
       } catch(error) {
         if(revision!==accountRevision) return;
@@ -2294,13 +2416,16 @@ INITIAL_PRODUCTS.push(...extraProducts);
 
     function renderProfilePhotoEditor() {
       const disabled=state.profilePhotoBusy?'disabled':'';
+      const photo=state.profilePhotoPreview || state.profilePhoto;
       return `<div class="overlay-backdrop">
-        <form role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet" onsubmit="saveProfilePhoto(event)">
-          <div class="shop-heading"><h2 id="edit-profile-title">Change profile photo</h2><button type="button" class="shop-icon" aria-label="Close photo editor" ${disabled} onclick="state.profilePhotoEditor=false;state.profilePhotoFile=null;render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
-          <label>Choose a photo<input id="profile-photo-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp" ${disabled} onchange="chooseProfilePhoto(this)"></label>
-          <p>Choose a JPEG, PNG, or WebP under 8 MB.</p><p id="profile-photo-selection" aria-live="polite">${state.profilePhotoFile?escapeHtml("Selected "+state.profilePhotoFile.name):""}</p>
+        <form role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" class="responsive-modal-card theme-surface w-full rounded-t-2xl p-5 peer-sheet profile-photo-editor" onsubmit="saveProfilePhoto(event)">
+          <div class="shop-heading"><h2 id="edit-profile-title">Change profile photo</h2><button type="button" class="shop-icon" aria-label="Close photo editor" ${disabled} onclick="state.profilePhotoEditor=false;state.profilePhotoFile=null;state.profilePhotoPreview='';render()"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+          <label>Choose a photo<input id="profile-photo-input" name="photo" type="file" accept="image/*,.heic,.heif" ${disabled} onchange="chooseProfilePhoto(this)"></label>
+          <p>Choose a picture up to 20 MB, then tap Save photo when the preview appears.</p>
+          ${photo?`<img class="profile-photo-preview" src="${escapeHtml(photo)}" alt="Profile photo preview">`:''}
+          <p id="profile-photo-selection" aria-live="polite">${state.profilePhotoFile?escapeHtml("Selected "+state.profilePhotoFile.name):""}</p>
           ${state.profilePhotoError?`<p role="alert">${escapeHtml(state.profilePhotoError)}</p>`:''}
-          <button class="account-submit" ${disabled}>${state.profilePhotoBusy?'Saving…':'Save photo'}</button>
+          <button class="account-submit" ${disabled} ${state.profilePhotoReading?'disabled':''}>${state.profilePhotoBusy?'Saving…':state.profilePhotoReading?'Preparing photo…':'Save photo'}</button>
           ${state.profilePhoto?`<button type="button" class="profile-action mt-2" ${disabled} onclick="saveProfilePhoto(event,true)">Remove photo</button>`:''}
         </form>
       </div>`;
@@ -2339,11 +2464,12 @@ INITIAL_PRODUCTS.push(...extraProducts);
         <div class="shop-wrap">
           <section class="profile-identity">
             <div class="profile-avatar">${state.profilePhoto ? `<img src="${escapeHtml(state.profilePhoto)}" alt="Your profile photo">` : escapeHtml(profile.initials)}</div>
-            <div class="min-w-0"><h2>${escapeHtml(profile.name)}</h2><p>${escapeHtml(profile.email)}</p></div>
+            <div class="min-w-0"><h2>${escapeHtml(profile.name)}</h2><p>${escapeHtml(profile.handle || "Choose your @handle")}</p></div>
           </section>
           ${renderProfileConnections()}
           <section class="profile-links" aria-label="Profile and shopping shortcuts">
-            <button class="profile-action" onclick="state.profilePhotoError='';state.profilePhotoFile=null;state.profilePhotoEditor=true;render()"><i data-lucide="camera"></i> Edit photo</button>
+            <button class="profile-action" onclick="openProfileDetailsEditor()"><i data-lucide="user"></i> Edit profile</button>
+            <button class="profile-action" onclick="state.profilePhotoError='';state.profilePhotoFile=null;state.profilePhotoPreview='';state.profilePhotoReading=false;state.profilePhotoEditor=true;render()"><i data-lucide="camera"></i> Edit photo</button>
             <button id="profile-guide" class="profile-action" onclick="showTutorial(0,this)"><i data-lucide="circle-help"></i> How to use</button>
             <button class="profile-action" onclick="state.cartOpen=true;render()"><i data-lucide="shopping-cart"></i> Cart</button>
           </section>
@@ -2428,6 +2554,7 @@ INITIAL_PRODUCTS.push(...extraProducts);
       if (state.checkoutOpen) html += renderCheckout();
       if (state.reviewEditor) html += renderReviewEditor();
       if (state.profilePhotoEditor) html += renderProfilePhotoEditor();
+      if (state.profileDetailsDraft) html += renderProfileDetailsEditor();
 
       return html;
     }
@@ -2475,13 +2602,16 @@ INITIAL_PRODUCTS.push(...extraProducts);
       html += renderTutorial();
 
       const focused = document.activeElement;
-      const editingSearch = focused?.id === 'shop-search' || focused?.id === 'circle-search';
+      const editingSearch = ['shop-search','circle-search','fyp-people-query'].includes(focused?.id);
+      const feedScroll=container.querySelector('.fyp-feed')?.scrollTop || 0;
       const selection = editingSearch ? [focused.selectionStart, focused.selectionEnd] : null;
       const previousPdp = container.querySelector('[data-product-scroll]');
       const pdpScroll = previousPdp?.dataset.productScroll === state.selectedProductId ? previousPdp.scrollTop : 0;
       const railScroll = container.querySelector('.shop-rail')?.scrollLeft || 0;
       const categoryScroll = container.querySelector('.shop-cats')?.scrollLeft || 0;
       container.innerHTML = html;
+      const feed=container.querySelector(".fyp-feed");
+      if(feed) feed.scrollTop=feedScroll;
       const search = editingSearch ? document.getElementById(focused.id) : null;
       if (editingSearch && search && !state.selectedProductId && !state.cartOpen) {
         search.focus({preventScroll:true});

@@ -42,3 +42,4 @@ Set the appropriate site URL and redirect settings in Supabase if you host the a
 Purchase verification requires real purchase evidence from a trusted seller source. Public account creation alone cannot grant a verified badge. Checkout records an order request inside ReviewSync without charging the user or arranging shipment.
 Existing deployments with name search can switch to mutual follows by running supabase/peer-mutuals.sql. Accepted connections carry over as mutuals.
 For You recommends products whose submitted reviews from mutual follows average at least four stars. Existing installations can add the feed with supabase/for-you.sql.
+For You includes people search by name or @handle. Existing projects should run supabase/profile-search.sql to enable unique handles and editable display names. To support immediate signup, turn off Confirm email in the Supabase Email provider settings.
